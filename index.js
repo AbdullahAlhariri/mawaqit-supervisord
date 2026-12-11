@@ -2,8 +2,11 @@ const https = require('https');
 const { spawn } = require('child_process');
 
 // State
-const url = 'https://mawaqit.net/nl/attaqwa-etten-leur'
+// Mobile view of the mosque page: since December 2026 the regular page (without /m/) no longer
+// contains confData as plain JSON, the mobile view still does (only under the slug, not id/1234)
+const url = 'https://mawaqit.net/nl/m/attaqwa-etten-leur'
 const cache = new Map();
+let lastFetch = 0;
 let azanPlaying = false;
 let bellPlaying = false;
 let volumeScaler = 20;
@@ -23,6 +26,12 @@ setInterval(async () => {
         azanOnDemand(prayers)
         return
     }
+
+    // a failed fetch leaves the cache empty: retry every 10 minutes, not every second
+    if (Date.now() - lastFetch < 10 * 60 * 1000) {
+        return
+    }
+    lastFetch = Date.now();
 
     https.get(url, (res) => {
         let html = '';
