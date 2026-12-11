@@ -68,7 +68,7 @@ function azanOnDemand(prayers) {
         case 0:
             azan(prayers.indexOf(minTime) === 0)
             if (prayers.indexOf(minTime) === 4) {
-                monitorsOff()
+	        // monitorsOff()
             }
             break;
         case 5:
@@ -95,7 +95,12 @@ function azan(fajr=false) {
     const file = fajr ? 'fajr' : 'regular';
     const volume = (fajr ? '4' : '1') * volumeScaler;
     spawn('pactl', ['set-sink-volume', '@DEFAULT_SINK@', '100%'])
-    spawn('ffplay', ['-nodisp', '-volume', volume, '-autoexit', __dirname + `/azan/${file}.mp3`]);
+    spawn('pactl', ['set-sink-volume', 'bluez_output.8D_77_39_84_5A_E5.1', '100%']) // cube can come back quieter after reconnecting
+    // stdio 'ignore': unread ffplay status output fills the pipe and ffplay never exits
+    spawn('ffplay', ['-nodisp', '-volume', volume, '-autoexit', __dirname + `/azan/${file}.mp3`], { stdio: 'ignore' });
+    // Bluetooth speakers play their own file (azan2/) via PipeWire sink athan_bluetooth (silent when they are off)
+    const env = { ...process.env, SDL_AUDIODRIVER: 'pulseaudio', PULSE_SINK: 'athan_bluetooth' };
+    spawn('ffplay', ['-nodisp', '-volume', volume, '-autoexit', __dirname + `/azan2/${file}.mp3`], { env, stdio: 'ignore' });
 }
 
 function bell() {
@@ -111,11 +116,11 @@ function bell() {
 
     const volume = 2 * volumeScaler;
     spawn('pactl', ['set-sink-volume', '@DEFAULT_SINK@', '100%'])
-    spawn('ffplay', ['-nodisp', '-volume', volume, '-autoexit', __dirname + '/azan/buzzer.wav']);
+    spawn('ffplay', ['-nodisp', '-volume', volume, '-autoexit', __dirname + '/azan/buzzer.wav'], { stdio: 'ignore' });
 }
 
 function getMinutesToNextTime(times) {
-    // const now = new Date('02-01-2026 12:45:30');
+//    const now = new Date('11-29-2026 14:18:30');
     // const now = new Date('02-01-2026 7:02:30');
     const now = new Date();
 
@@ -154,7 +159,7 @@ function monitorsOff() {
         monitorsOffScheduled = false;
         console.log('Turning monitors off')
         spawn('/home/abdullah/bin/monitors_off.sh', { stdio: 'ignore' });
-    }, 5 * 60 * 1000);
+    }, 15 * 60 * 1000);
 }
 
 function reboot() {
