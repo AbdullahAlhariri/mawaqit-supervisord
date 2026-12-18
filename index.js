@@ -1,5 +1,6 @@
 const fs = require('fs');
 const https = require('https');
+const os = require('os');
 const { spawn } = require('child_process');
 
 // State
@@ -170,7 +171,8 @@ function monitorsOff() {
 }
 
 function reboot() {
-    if (!rebootEnabled) {
+    // the Pi is back within the same minute: without the uptime check it reboots again
+    if (!rebootEnabled || os.uptime() < 10 * 60) {
         return;
     }
 
