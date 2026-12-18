@@ -1,3 +1,4 @@
+const fs = require('fs');
 const https = require('https');
 const { spawn } = require('child_process');
 
@@ -6,12 +7,16 @@ const { spawn } = require('child_process');
 // contains confData as plain JSON, the mobile view still does (only under the slug, not id/1234)
 const url = 'https://mawaqit.net/nl/m/attaqwa-etten-leur'
 const cache = new Map();
+const cacheFile = __dirname + '/times.json';
 let lastFetch = 0;
 let azanPlaying = false;
 let bellPlaying = false;
 let volumeScaler = 20;
 let rebootEnabled = true;
 let monitorsOffScheduled = false;
+
+// today's times survive the reboot before Fajr, so that athan does not need the network
+try { cache.set(...JSON.parse(fs.readFileSync(cacheFile, 'utf8'))); } catch {}
 
 setInterval(async () => {
     console.log(`Daemon is living: ${new Date().toLocaleString()}`);
@@ -27,8 +32,9 @@ setInterval(async () => {
         return
     }
 
-    // a failed fetch leaves the cache empty: retry every 10 minutes, not every second
-    if (Date.now() - lastFetch < 10 * 60 * 1000) {
+    // a failed fetch leaves the cache empty: retry every 30 seconds, well within the
+    // 5 minutes between the reboot and Fajr
+    if (Date.now() - lastFetch < 30 * 1000) {
         return
     }
     lastFetch = Date.now();
@@ -51,6 +57,7 @@ setInterval(async () => {
 
                 cache.set(cacheKey, prayers);
                 console.log('Cache set: ' + cacheKey);
+                fs.writeFileSync(cacheFile, JSON.stringify([cacheKey, prayers]));
             } catch (e) {
                 console.error('Failed to parse response as JSON:', e.message);
             }
