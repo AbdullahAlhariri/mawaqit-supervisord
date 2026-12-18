@@ -7,8 +7,9 @@ const { spawn } = require('child_process');
 // Mobile view of the mosque page: since December 2026 the regular page (without /m/) no longer
 // contains confData as plain JSON, the mobile view still does (only under the slug, not id/1234)
 const url = 'https://mawaqit.net/nl/m/attaqwa-etten-leur'
-const cache = new Map();
-const cacheFile = __dirname + '/times.json';
+const calendarFile = __dirname + '/calendar.json';
+let calendar; // the whole year: calendar[month][day] = [fajr, shuruq, dhuhr, asr, maghrib, isha]
+let loadedOn;
 let lastFetch = 0;
 let azanPlaying = false;
 let bellPlaying = false;
@@ -16,8 +17,8 @@ let volumeScaler = 20;
 let rebootEnabled = true;
 let monitorsOffScheduled = false;
 
-// today's times survive the reboot before Fajr, so that athan does not need the network
-try { cache.set(...JSON.parse(fs.readFileSync(cacheFile, 'utf8'))); } catch {}
+// the saved year keeps every athan going after a reboot, without internet and when Mawaqit changes its page
+try { calendar = JSON.parse(fs.readFileSync(calendarFile, 'utf8')); } catch {}
 
 setInterval(async () => {
     console.log(`Daemon is living: ${new Date().toLocaleString()}`);
@@ -25,17 +26,13 @@ setInterval(async () => {
     const day = new Date().getDate(); // begins with 1!
     const month = new Date().getMonth(); // begins with 0!
 
-    const cacheKey = day + '-' + month + '-' + new Date().getFullYear();
-    const prayers = cache.get(cacheKey);
-    if (prayers) {
-        console.log('Cache retrieved: ' + cacheKey);
-        azanOnDemand(prayers)
-        return
+    const today = day + '-' + month + '-' + new Date().getFullYear();
+    if (calendar) {
+        azanOnDemand(calendar[month][day].toSpliced(1, 1)); // without shuruq
     }
 
-    // a failed fetch leaves the cache empty: retry every 30 seconds, well within the
-    // 5 minutes between the reboot and Fajr
-    if (Date.now() - lastFetch < 30 * 1000) {
+    // refresh once a day; after a failure retry every hour, or every 30 seconds when there are no times yet
+    if (loadedOn === today || Date.now() - lastFetch < (calendar ? 60 * 60 : 30) * 1000) {
         return
     }
     lastFetch = Date.now();
@@ -52,13 +49,16 @@ setInterval(async () => {
                 const re = new RegExp(/^.*confData\s*=\s*(?<confData>.*);$/m);
                 const data = re.exec(html).groups['confData']
 
-                const json = JSON.parse(data);
-                const prayers = json['calendar'][month][day]
-                prayers.splice(1,1)
+                const loaded = JSON.parse(data)['calendar'];
+                // never replace a good year with a broken one
+                if (loaded.length !== 12 || !loaded.every(m => Object.values(m).length > 27 && Object.values(m).every(t => t.length === 6))) {
+                    throw new Error('calendar is incomplete');
+                }
 
-                cache.set(cacheKey, prayers);
-                console.log('Cache set: ' + cacheKey);
-                fs.writeFileSync(cacheFile, JSON.stringify([cacheKey, prayers]));
+                calendar = loaded;
+                loadedOn = today;
+                console.log('Calendar loaded: ' + today);
+                fs.writeFileSync(calendarFile, JSON.stringify(calendar));
             } catch (e) {
                 console.error('Failed to parse response as JSON:', e.message);
             }
